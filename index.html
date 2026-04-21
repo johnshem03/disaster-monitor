@@ -71,14 +71,7 @@
             gap: 14px;
         }
 
-        .app-logo {
-            width: 38px;
-            height: 38px;
-            object-fit: contain;
-            flex-shrink: 0;
-            filter: drop-shadow(0 0 6px rgba(255, 193, 7, 0.3));
-        }
-
+        
         .hd-title {
             line-height: 1.1;
         }
@@ -838,7 +831,6 @@
 
     <header>
         <div class="hd-left">
-            <img src="Disaster Monitor.png" class="app-logo" alt="MDRRM Logo">
             <div class="hd-divider"></div>
             <div class="hd-title">
                 <div class="main">MDRRM Sagbayan</div>
@@ -867,6 +859,7 @@
                 <button class="radar-btn global-btn" onclick="map.flyTo([15, 120], 3)">🌍 GLOBAL MAP</button>
                 <button class="radar-btn pagasa-btn" onclick="window.open('https://bagong.pagasa.dost.gov.ph/tropical-cyclone/severe-weather-bulletin', '_blank')">⛈️ PAGASA</button>
                 <button class="radar-btn" id="radar-play" onclick="toggleRadar()">▶ PLAY RADAR</button>
+                <button class="radar-btn" id="fault-btn" onclick="toggleFaultLines()" style="background:rgba(255,100,0,0.1);border-color:#ff6400;color:#ff6400;">⚡ FAULT LINES</button>
                 <div id="radar-time">Loading...</div>
             </div>
 
@@ -972,7 +965,8 @@
             attributionControl: true,
             maxBounds: worldBounds,
             maxBoundsViscosity: 1.0,
-            minZoom: 3
+            minZoom: 3,
+            maxZoom: 18
         }).setView(SAGBAYAN, 5);
 
         const quakeLayer = L.layerGroup().addTo(map);
@@ -1011,14 +1005,14 @@
 
                 radarTimestamps.forEach(ts => {
                     radarLayers['precip_' + ts.time] = L.tileLayer(`${host}${ts.path}/256/{z}/{x}/{y}/2/1_1.png`, {
-                        tileSize: 256, opacity: 0.6, zIndex: 400
+                        tileSize: 256, opacity: 0.6, zIndex: 400, maxZoom: 18, maxNativeZoom: 6
                     });
 
                     if (data.satellite && data.satellite.infrared && data.satellite.infrared.length > 0) {
                         const satTimestamps = data.satellite.infrared;
                         const closestSat = satTimestamps.reduce((a, b) => Math.abs(b.time - ts.time) < Math.abs(a.time - ts.time) ? b : a);
                         radarLayers['sat_' + ts.time] = L.tileLayer(`${host}${closestSat.path}/256/{z}/{x}/{y}/0/1_1.png`, {
-                            tileSize: 256, opacity: 0.4, zIndex: 390
+                            tileSize: 256, opacity: 0.4, zIndex: 390, maxZoom: 18, maxNativeZoom: 6
                         });
                     }
                 });
@@ -1306,6 +1300,122 @@
         setInterval(() => {
             document.getElementById('clock').innerText = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
         }, 1000);
+
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── FAULT LINES LAYER ──────────────────────────────────────────── */
+        let faultLayer = null;
+        let faultVisible = false;
+        let faultLoaded = false;
+
+        function wrapAndSplitLine(coords) {
+            // First shift all coords to Pacific-centered space
+            var shifted = coords.map(function(c) {
+                return [c[0] < -20 ? c[0] + 360 : c[0], c[1]];
+            });
+            // Split into segments wherever a jump > 180 degrees occurs (antimeridian artifact)
+            var segments = [];
+            var current = [shifted[0]];
+            for (var i = 1; i < shifted.length; i++) {
+                var dx = Math.abs(shifted[i][0] - shifted[i-1][0]);
+                if (dx > 180) {
+                    if (current.length > 1) segments.push(current);
+                    current = [shifted[i]];
+                } else {
+                    current.push(shifted[i]);
+                }
+            }
+            if (current.length > 1) segments.push(current);
+            return segments;
+        }
+
+        function wrapFaultFeatures(features) {
+            var result = [];
+            features.forEach(function(f) {
+                var geom = f.geometry;
+                var lines = [];
+                if (geom.type === 'LineString') {
+                    lines = [geom.coordinates];
+                } else if (geom.type === 'MultiLineString') {
+                    lines = geom.coordinates;
+                }
+                var allSegments = [];
+                lines.forEach(function(line) {
+                    wrapAndSplitLine(line).forEach(function(seg) {
+                        allSegments.push(seg);
+                    });
+                });
+                if (allSegments.length === 0) return;
+                result.push({
+                    type: 'Feature',
+                    properties: f.properties,
+                    geometry: {
+                        type: 'MultiLineString',
+                        coordinates: allSegments
+                    }
+                });
+            });
+            return result;
+        }
+
+        async function toggleFaultLines() {
+            var btn = document.getElementById('fault-btn');
+            if (faultVisible) {
+                if (faultLayer) map.removeLayer(faultLayer);
+                faultVisible = false;
+                btn.style.background = 'rgba(255,100,0,0.1)';
+                btn.style.color = '#ff6400';
+                btn.innerText = '⚡ FAULT LINES';
+                return;
+            }
+            if (faultLoaded && faultLayer) {
+                faultLayer.addTo(map);
+                faultVisible = true;
+                btn.style.background = '#ff6400';
+                btn.style.color = '#000';
+                btn.innerText = '⚡ HIDE FAULTS';
+                return;
+            }
+            btn.innerText = '⟳ LOADING...';
+            btn.style.opacity = '0.6';
+            btn.disabled = true;
+            try {
+                var res = await fetch('https://raw.githubusercontent.com/GEMScienceTools/gem-global-active-faults/master/geojson/gem_active_faults.geojson');
+                var data = await res.json();
+                var wrappedFeatures = wrapFaultFeatures(data.features);
+                faultLayer = L.geoJSON({ type: 'FeatureCollection', features: wrappedFeatures }, {
+                    style: function(feature) {
+                        var slipType = (feature.properties.slip_type || '').toLowerCase();
+                        var color = '#ff6400';
+                        if (slipType.indexOf('normal') > -1) color = '#ff3b3b';
+                        else if (slipType.indexOf('reverse') > -1 || slipType.indexOf('thrust') > -1) color = '#ffc107';
+                        return { color: color, weight: 1.5, opacity: 0.75 };
+                    },
+                    onEachFeature: function(feature, layer) {
+                        var p = feature.properties;
+                        var name = p.name || 'Unnamed Fault';
+                        var slip = p.slip_type || 'Unknown';
+                        var rate = p.slip_rate || 'N/A';
+                        layer.bindPopup(
+                            '<b style="color:#ff6400;font-size:1.1em;">⚡ ' + name + '</b><br>' +
+                            '<span style="color:#a0b0cc;">Slip Type:</span> ' + slip + '<br>' +
+                            '<span style="color:#a0b0cc;">Slip Rate:</span> ' + rate + ' mm/yr'
+                        );
+                    }
+                }).addTo(map);
+                faultLoaded = true;
+                faultVisible = true;
+                btn.style.background = '#ff6400';
+                btn.style.color = '#000';
+                btn.style.opacity = '1';
+                btn.disabled = false;
+                btn.innerText = '⚡ HIDE FAULTS';
+            } catch(e) {
+                console.error('Fault lines load error:', e);
+                btn.innerText = '⚡ FAULT LINES';
+                btn.style.opacity = '1';
+                btn.disabled = false;
+            }
+        }
     </script>
 </body>
 </html>
