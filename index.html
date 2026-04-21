@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MDRRM Sagbayan — Disaster Monitor</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --danger: #ff3b3b;
+            --warning: #ffc107;
+            --safe: #00e676;
+            --storm: #00e5ff;
+            --accent: #1565c0;
+            --accent2: #0288d1;
+            --dark: #060810;
+            --panel: #0b0f1a;
+            --border: rgba(255,255,255,0.07);
+            --text-dim: #6a7a99;
+            --text-mid: #a0b0cc;
+            --grid-line: rgba(0, 229, 255, 0.04);
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--dark);
+            color: #d8e4f5;
+            overflow: hidden;
+            height: 100vh;
+            background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── HEADER ────────────────────────────────────────────────── */
+        header {
+            height: 58px;
+            background: rgba(6, 8, 16, 0.97);
+            border-bottom: 1px solid rgba(0, 229, 255, 0.15);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 18px;
+            position: relative;
+            z-index: 2000;
+            box-shadow: 0 2px 20px rgba(0,0,0,0.5);
+        }
+
+            header::after {
+                content: '';
+                position: absolute;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                height: 1px;
+                background: linear-gradient(90deg, transparent, var(--storm), transparent);
+                opacity: 0.4;
+            }
+
+        .hd-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .app-logo {
+            width: 38px;
+            height: 38px;
+            object-fit: contain;
+            flex-shrink: 0;
+            filter: drop-shadow(0 0 6px rgba(255, 193, 7, 0.3));
+        }
+
+        .hd-title {
+            line-height: 1.1;
+        }
+
+            .hd-title .main {
+                font-family: 'Rajdhani', sans-serif;
+                font-weight: 700;
+                font-size: 1.5em;
+                color: #fff;
+                letter-spacing: 2px;
+                text-transform: uppercase;
+            }
+
+            .hd-title .sub {
+                font-size: 1em;
+                color: var(--text-dim);
+                letter-spacing: 3px;
+                text-transform: uppercase;
+            }
+
+        .hd-divider {
+            width: 1px;
+            height: 30px;
+            background: var(--border);
+        }
+
+        .hd-center {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .live-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85em;
+            letter-spacing: 2px;
+            color: var(--danger);
+            background: rgba(255, 59, 59, 0.08);
+            border: 1px solid rgba(255, 59, 59, 0.25);
+            padding: 4px 12px;
+            border-radius: 2px;
+            transition: all 0.3s ease;
+        }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--danger);
+            border-radius: 50%;
+            animation: pulse-anim 1.4s infinite;
+        }
+
+        @keyframes pulse-anim {
+            0% {
+                box-shadow: 0 0 0 0 rgba(255,59,59,0.7);
+            }
+
+            70% {
+                box-shadow: 0 0 0 7px rgba(255,59,59,0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(255,59,59,0);
+            }
+        }
+
+        .hd-right {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .hd-clock {
+            text-align: right;
+        }
+
+            .hd-clock .time {
+                font-family: 'Share Tech Mono', monospace;
+                font-size: 1.2em;
+                letter-spacing: 1px;
+                color: #e0eaff;
+            }
+
+            .hd-clock .refresh {
+                font-size: 0.85em;
+                color: var(--text-dim);
+                letter-spacing: 1px;
+            }
+
+                .hd-clock .refresh span {
+                    color: var(--warning);
+                    font-family: 'Share Tech Mono', monospace;
+                }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── LAYOUT ────────────────────────────────────────────────── */
+        #main-container {
+            display: flex;
+            height: calc(100vh - 58px);
+        }
+
+        #map {
+            flex: 2;
+            background: #050810;
+            position: relative;
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── RADAR & LEGENDS ──────────────────────────────────── */
+        #storm-legend {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            z-index: 1001;
+            background: rgba(6,8,16,0.9);
+            padding: 12px 14px;
+            border-radius: 4px;
+            border: 1px solid rgba(0,229,255,0.3);
+            font-size: 0.85em;
+            min-width: 170px;
+            display: none;
+            backdrop-filter: blur(6px);
+        }
+
+        .storm-header {
+            font-family: 'Share Tech Mono', monospace;
+            color: var(--storm);
+            font-size: 0.95em;
+            letter-spacing: 2px;
+            border-bottom: 1px solid rgba(0,229,255,0.15);
+            margin-bottom: 7px;
+            padding-bottom: 5px;
+        }
+
+        #storm-list > div {
+            margin-bottom: 6px;
+            padding: 5px;
+            background: rgba(0,229,255,0.04);
+            border-left: 2px solid var(--storm);
+            border-radius: 2px;
+        }
+
+        #sim-key {
+            display: none;
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1000;
+            background: rgba(6,8,16,0.9);
+            padding: 12px;
+            border: 1px solid #333;
+            border-radius: 4px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 14px;
+            backdrop-filter: blur(5px);
+        }
+
+        .key-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+        }
+
+        .p-color {
+            width: 14px;
+            height: 14px;
+            border: 2px dashed #00e5ff;
+            border-radius: 50%;
+        }
+
+        .s-color {
+            width: 14px;
+            height: 14px;
+            border: 2px solid #ffc107;
+            border-radius: 50%;
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* RADAR CONTROL */
+        #radar-control {
+            position: absolute;
+            bottom: 30px;
+            right: 12px;
+            z-index: 1000;
+            background: rgba(6,8,16,0.9);
+            padding: 10px;
+            border: 1px solid var(--storm);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            backdrop-filter: blur(5px);
+        }
+
+        .radar-btn {
+            background: rgba(0, 229, 255, 0.1);
+            border: 1px solid var(--storm);
+            color: var(--storm);
+            padding: 6px 12px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85em;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 3px;
+            transition: 0.2s;
+        }
+
+            .radar-btn:hover {
+                background: var(--storm);
+                color: #000;
+            }
+
+        .global-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: #fff;
+        }
+
+            .global-btn:hover {
+                background: #fff;
+                color: #000;
+            }
+
+        .pagasa-btn {
+            background: rgba(255, 193, 7, 0.1);
+            border: 1px solid var(--warning);
+            color: var(--warning);
+        }
+
+            .pagasa-btn:hover {
+                background: var(--warning);
+                color: #000;
+            }
+
+        #radar-time {
+            color: #d8e4f5;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.9em;
+            min-width: 70px;
+            text-align: center;
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── SIDEBAR ───────────────────────────────── */
+        #sidebar {
+            width: 700px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid var(--border);
+            background: var(--panel);
+            z-index: 1000;
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── WEATHER PANEL (COMPACTED) ──────────────────────────────── */
+        .weather-panel {
+            padding: 10px 16px;
+            background: linear-gradient(180deg, #0d1528 0%, var(--panel) 100%);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .section-label {
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.75em;
+            letter-spacing: 2px;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .weather-main {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 6px;
+        }
+
+            .weather-main .condition {
+                font-size: 1.3em;
+                font-weight: 700;
+                color: #fff;
+                line-height: 1.2;
+            }
+
+            .weather-main .location-tag {
+                font-size: 0.75em;
+                color: var(--text-dim);
+                letter-spacing: 1px;
+                margin-top: 2px;
+            }
+
+        .temp-block {
+            text-align: right;
+        }
+
+            .temp-block .temp {
+                font-family: 'Rajdhani', sans-serif;
+                font-size: 2.8em;
+                font-weight: 700;
+                line-height: 1;
+                color: #fff;
+            }
+
+            .temp-block .feels {
+                font-size: 0.75em;
+                color: var(--text-dim);
+                margin-top: 2px;
+            }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── WEATHER GRID ──────────────────────────────────────────── */
+        .weather-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1fr;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .w-item {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
+            border-radius: 3px;
+            padding: 5px 6px;
+            text-align: center;
+        }
+
+            .w-item .label {
+                font-size: 0.7em;
+                color: var(--text-dim);
+                letter-spacing: 1px;
+                text-transform: uppercase;
+                display: block;
+                margin-bottom: 2px;
+            }
+
+            .w-item .value {
+                font-family: 'Rajdhani', sans-serif;
+                font-size: 1.05em;
+                font-weight: 600;
+                color: var(--warning);
+            }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── HOURLY ────────────────────────────────────────────────── */
+        .hourly-container {
+            display: flex;
+            overflow-x: auto;
+            gap: 5px;
+            padding-bottom: 4px;
+            margin-bottom: 8px;
+            scrollbar-width: thin;
+            scrollbar-color: #222 transparent;
+        }
+
+        .h-item {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
+            border-radius: 3px;
+            padding: 5px 8px;
+            min-width: 50px;
+            text-align: center;
+            flex-shrink: 0;
+            transition: border-color 0.2s;
+        }
+
+            .h-item:hover {
+                border-color: rgba(0,229,255,0.3);
+            }
+
+            .h-item.now {
+                border-color: rgba(0,229,255,0.35);
+                background: rgba(0,229,255,0.05);
+            }
+
+        .h-time {
+            font-size: 0.7em;
+            color: var(--text-dim);
+            margin-bottom: 2px;
+        }
+
+        .h-icon {
+            font-size: 1.1em;
+        }
+
+        .h-temp {
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 1em;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        .h-rain {
+            font-size: 0.7em;
+            color: var(--accent2);
+            margin-top: 2px;
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── FORECAST ──────────────────────────────────────────────── */
+        .forecast-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85em;
+        }
+
+            .forecast-table tr {
+                border-bottom: 1px solid var(--border);
+            }
+
+                .forecast-table tr:last-child {
+                    border-bottom: none;
+                }
+
+            .forecast-table td {
+                padding: 3px 4px;
+                vertical-align: middle;
+            }
+
+            .forecast-table .day-name {
+                color: var(--text-mid);
+                font-weight: 600;
+                width: 50px;
+            }
+
+            .forecast-table .day-cond {
+                flex: 1;
+            }
+
+            .forecast-table .day-temp {
+                font-family: 'Rajdhani', sans-serif;
+                font-weight: 700;
+                color: var(--warning);
+                text-align: right;
+                white-space: nowrap;
+                font-size: 1em;
+            }
+
+            .forecast-table .day-rain {
+                color: var(--accent2);
+                text-align: right;
+                width: 50px;
+                font-size: 0.85em;
+            }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── TABS ──────────────────────────────────────────────────── */
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+            background: rgba(0,0,0,0.2);
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 10px 5px;
+            border: none;
+            background: none;
+            color: var(--text-dim);
+            cursor: pointer;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.8em;
+            letter-spacing: 1.5px;
+            border-bottom: 3px solid transparent;
+            transition: all 0.2s;
+        }
+
+            .tab-btn:hover {
+                color: var(--text-mid);
+            }
+
+            .tab-btn.active {
+                color: var(--warning);
+                border-bottom-color: var(--warning);
+                background: rgba(255,193,7,0.04);
+            }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── SCROLL AREAS ──────────────────────────────────────────── */
+        .scroll-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px 16px;
+            display: none;
+            scrollbar-width: thin;
+            scrollbar-color: #222 transparent;
+        }
+
+            .scroll-area.active {
+                display: block;
+            }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── QUAKE CARDS ───────────────────────────────────────────── */
+        .quake-card {
+            padding: 12px 14px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            border: 1px solid #222;
+            border-left-width: 5px;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.15s;
+            position: relative;
+        }
+
+            .quake-card:hover {
+                transform: translateX(2px);
+                background: rgba(255,255,255,0.03);
+            }
+
+        .q-low {
+            border-left-color: var(--safe);
+            background: rgba(0,230,118,0.04);
+        }
+
+        .q-mid {
+            border-left-color: var(--warning);
+            background: rgba(255,193,7,0.04);
+        }
+
+        .q-high {
+            border-left-color: var(--danger);
+            background: rgba(255,59,59,0.06);
+        }
+
+        .q-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 4px;
+        }
+
+        .q-mag {
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 1.25em;
+            font-weight: 700;
+        }
+
+        .q-time {
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.8em;
+            color: var(--text-dim);
+        }
+
+        .q-dist {
+            font-size: 0.9em;
+            color: var(--text-mid);
+            margin-bottom: 4px;
+        }
+
+        .q-place {
+            font-size: 0.9em;
+            color: var(--text-dim);
+            margin-bottom: 8px;
+        }
+
+        .q-alert-badge {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            font-size: 0.75em;
+            font-family: 'Share Tech Mono', monospace;
+            letter-spacing: 1px;
+            padding: 2px 6px;
+            border-radius: 2px;
+            background: rgba(255,59,59,0.15);
+            color: var(--danger);
+            border: 1px solid rgba(255,59,59,0.3);
+        }
+
+        .mmi-badge {
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: bold;
+            font-size: 0.9em;
+            padding: 3px 6px;
+            border-radius: 3px;
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+        }
+
+        .sim-btn {
+            background: rgba(0, 229, 255, 0.1);
+            border: 1px solid rgba(0, 229, 255, 0.3);
+            color: #00e5ff;
+            padding: 6px 10px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.8em;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 3px;
+            transition: 0.2s;
+            width: 100%;
+            text-align: center;
+            display: block;
+            margin-top: 6px;
+        }
+
+            .sim-btn:hover {
+                background: #00e5ff;
+                color: #000;
+            }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── FOOTER (ALL RIGHTS RESERVED) ──────────────────────────── */
+        .sidebar-footer {
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.4);
+            border-top: 1px solid var(--border);
+            text-align: center;
+            font-size: 0.7em;
+            color: var(--text-dim);
+            font-family: 'Share Tech Mono', monospace;
+            letter-spacing: 1px;
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── IFRAME TOOLBAR & WRAP ─────────────────────────────────── */
+        .iframe-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #060810;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .iframe-btn {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: var(--text-mid);
+            padding: 5px 10px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.8em;
+            cursor: pointer;
+            border-radius: 3px;
+            margin-left: 6px;
+            transition: 0.2s;
+        }
+
+            .iframe-btn:hover {
+                background: rgba(0, 229, 255, 0.1);
+                color: #00e5ff;
+                border-color: rgba(0, 229, 255, 0.3);
+            }
+
+        .iframe-wrap {
+            width: 100%;
+            height: calc(100% - 41px);
+            filter: invert(90%) hue-rotate(180deg) brightness(1.05) saturate(0.9);
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── EMPTY STATE & STATUS ──────────────────────────────────── */
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-dim);
+            font-size: 0.9em;
+        }
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+            padding: 6px 10px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--border);
+            border-radius: 3px;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--safe);
+            animation: pulse-anim 2s infinite;
+        }
+
+        .status-text {
+            font-size: 0.8em;
+            font-family: 'Share Tech Mono', monospace;
+            color: var(--text-mid);
+            letter-spacing: 1px;
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ─── LEAFLET OVERRIDES ─────────────────────────────────────── */
+        .leaflet-popup-content-wrapper {
+            background: rgba(6,8,16,0.95) !important;
+            color: #d8e4f5 !important;
+            border: 1px solid rgba(0,229,255,0.3) !important;
+            border-radius: 4px !important;
+            font-family: 'Inter', sans-serif !important;
+            font-size: 14px !important;
+            backdrop-filter: blur(8px) !important;
+        }
+
+        .leaflet-popup-tip {
+            background: rgba(6,8,16,0.95) !important;
+        }
+
+        .leaflet-popup-close-button {
+            color: var(--text-dim) !important;
+        }
+
+        .leaflet-control-attribution {
+            background: rgba(0, 0, 0, 0.7) !important;
+            color: #666 !important;
+            font-size: 9px !important;
+            border-top-left-radius: 4px;
+            padding: 2px 5px !important;
+        }
+
+            .leaflet-control-attribution a {
+                color: #888 !important;
+                text-decoration: none;
+            }
+
+        @keyframes rotate {
+            from {
+                transform: rotate(0deg);
+            }
+
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .storm-icon {
+            background: none;
+            border: none;
+        }
+
+        .storm-spin {
+            animation: rotate 3s linear infinite;
+            display: inline-block;
+            filter: drop-shadow(0 0 8px #00e5ff);
+        }
+
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #444;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="hd-left">
+            <img src="Disaster Monitor.png" class="app-logo" alt="MDRRM Logo">
+            <div class="hd-divider"></div>
+            <div class="hd-title">
+                <div class="main">MDRRM Sagbayan</div>
+                <div class="sub">Disaster Risk Reduction &amp; Management</div>
+            </div>
+        </div>
+
+        <div class="hd-center">
+            <div class="live-badge">
+                <div class="pulse-dot"></div>
+                LIVE MONITOR
+            </div>
+        </div>
+
+        <div class="hd-right">
+            <div class="hd-clock">
+                <div class="time" id="clock">00:00:00</div>
+                <div class="refresh">NETWORK: <span id="sync-status">ACTIVE SYNC</span></div>
+            </div>
+        </div>
+    </header>
+
+    <div id="main-container">
+        <div id="map">
+            <div id="radar-control">
+                <button class="radar-btn global-btn" onclick="map.flyTo([15, 120], 3)">🌍 GLOBAL MAP</button>
+                <button class="radar-btn pagasa-btn" onclick="window.open('https://bagong.pagasa.dost.gov.ph/tropical-cyclone/severe-weather-bulletin', '_blank')">⛈️ PAGASA</button>
+                <button class="radar-btn" id="radar-play" onclick="toggleRadar()">▶ PLAY RADAR</button>
+                <div id="radar-time">Loading...</div>
+            </div>
+
+            <div id="sim-key">
+                <div style="color:#fff; margin-bottom: 6px; font-weight:bold; border-bottom:1px solid #444; padding-bottom:3px;">WAVE SIMULATOR</div>
+                <div class="key-item"><div class="p-color"></div> P-Wave (Fast, Minor Shaking)</div>
+                <div class="key-item"><div class="s-color"></div> S-Wave (Slow, Major Damage)</div>
+            </div>
+            <div id="storm-legend">
+                <div class="storm-header">⚡ ACTIVE CYCLONES</div>
+                <div id="storm-list">Scanning...</div>
+            </div>
+        </div>
+
+        <div id="sidebar">
+            <div class="weather-panel">
+                <div class="section-label">📍 Sagbayan, Bohol — Current Conditions</div>
+
+                <div class="weather-main">
+                    <div>
+                        <div class="condition" id="condition-text">Synchronizing...</div>
+                        <div class="location-tag">9.9131°N · 124.0931°E</div>
+                    </div>
+                    <div class="temp-block">
+                        <div class="temp" id="temp-now">--°</div>
+                        <div class="feels">celsius</div>
+                    </div>
+                </div>
+
+                <div class="weather-grid">
+                    <div class="w-item"><span class="label">Wind</span><div class="value" id="w-wind">--</div></div>
+                    <div class="w-item"><span class="label">Humidity</span><div class="value" id="w-hum">--</div></div>
+                    <div class="w-item"><span class="label">Rain</span><div class="value" id="w-rain">--</div></div>
+                    <div class="w-item"><span class="label">Pressure</span><div class="value" id="w-pres">--</div></div>
+                </div>
+
+                <div class="section-label">24-Hour Timeline</div>
+                <div class="hourly-container" id="hourly-track"></div>
+
+                <div class="section-label">3-Day Outlook</div>
+                <table class="forecast-table" id="forecast-body"></table>
+            </div>
+
+            <div class="tabs">
+                <button class="tab-btn active" onclick="setTab('usgs', this)">USGS GLOBAL QUAKES</button>
+                <button class="tab-btn" onclick="setTab('phivolcs', this)">PHIVOLCS BULLETIN</button>
+            </div>
+
+            <div id="usgs-area" class="scroll-area active">
+                <div class="status-bar">
+                    <div class="status-dot"></div>
+                    <div class="status-text">REAL-TIME USGS FEED · M2.5+ GLOBAL</div>
+                </div>
+                <div id="quake-feed">
+                    <div class="empty-state">⟳ Synchronizing seismic sensors...</div>
+                </div>
+            </div>
+
+            <div id="phivolcs-area" class="scroll-area" style="padding:0; overflow: hidden;">
+                <div class="iframe-toolbar">
+                    <span style="font-size:0.85em; color:#6a7a99; font-family:'Share Tech Mono', monospace; letter-spacing: 1px;">SOURCE: DOST-PHIVOLCS</span>
+                    <div>
+                        <button class="iframe-btn" onclick="resetPhivolcs()">⌂ HOME / RESET</button>
+                        <button class="iframe-btn" onclick="window.open('https://earthquake.phivolcs.dost.gov.ph/', '_blank')">↗ OPEN IN BROWSER</button>
+                    </div>
+                </div>
+                <div class="iframe-wrap">
+                    <iframe id="phivolcs-frame" src="https://earthquake.phivolcs.dost.gov.ph/"></iframe>
+                </div>
+            </div>
+            <div class="sidebar-footer">
+                &copy; 2026 MDRRM SAGBAYAN. ALL RIGHTS RESERVED.
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── CONSTANTS ───────────────────────────────────────────────────── */
+        const SAGBAYAN = [9.9131, 124.0931];
+        let simInterval, pRing, sRing;
+
+        // RADAR VARIABLES
+        let radarTimestamps = [];
+        let radarLayers = {};
+        let currentRadarFrame = 0;
+        let radarAnimation = null;
+        let isRadarPlaying = false;
+
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── CUSTOM LONGITUDE WRAPPER FOR PACIFIC-CENTERED MAP ───────────── */
+        function wrapLng(lng) {
+            return lng < -20 ? lng + 360 : lng;
+        }
+
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── MAP INIT ────────────────────────────────────────────────────── */
+        const worldBounds = [[-90, -20], [90, 340]];
+
+        const map = L.map('map', {
+            zoomControl: false,
+            attributionControl: true,
+            maxBounds: worldBounds,
+            maxBoundsViscosity: 1.0,
+            minZoom: 3
+        }).setView(SAGBAYAN, 5);
+
+        const quakeLayer = L.layerGroup().addTo(map);
+        const stormLayer = L.layerGroup().addTo(map);
+
+        map.attributionControl.setPrefix('<a href="https://leafletjs.com" style="color:#666;text-decoration:none;">Leaflet</a>');
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            maxZoom: 18,
+            attribution: ''
+        }).addTo(map);
+
+        const pulseIcon = L.divIcon({
+            className: '',
+            html: `<div style="width:16px;height:16px;background:#00e5ff;border-radius:50%;
+                                            border:2px solid #fff;box-shadow:0 0 12px #00e5ff;animation:pulse-anim 2s infinite;"></div>`,
+            iconSize: [16, 16],
+            iconAnchor: [8, 8]
+        });
+        L.marker(SAGBAYAN, { icon: pulseIcon }).addTo(map)
+            .bindPopup('<b style="color:#00e5ff;">📍 SAGBAYAN, BOHOL</b><br><small>MDRRM HQ</small>');
+
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── RADAR LOGIC (RAINVIEWER API) ───────────────────────────────── */
+        async function initRadar() {
+            try {
+                const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+                const data = await res.json();
+
+                if (!data || !data.radar || !data.radar.past) {
+                    throw new Error("Invalid Rainviewer API response");
+                }
+
+                radarTimestamps = data.radar.past;
+                const host = data.host;
+
+                radarTimestamps.forEach(ts => {
+                    radarLayers['precip_' + ts.time] = L.tileLayer(`${host}${ts.path}/256/{z}/{x}/{y}/2/1_1.png`, {
+                        tileSize: 256, opacity: 0.6, zIndex: 400
+                    });
+
+                    if (data.satellite && data.satellite.infrared && data.satellite.infrared.length > 0) {
+                        const satTimestamps = data.satellite.infrared;
+                        const closestSat = satTimestamps.reduce((a, b) => Math.abs(b.time - ts.time) < Math.abs(a.time - ts.time) ? b : a);
+                        radarLayers['sat_' + ts.time] = L.tileLayer(`${host}${closestSat.path}/256/{z}/{x}/{y}/0/1_1.png`, {
+                            tileSize: 256, opacity: 0.4, zIndex: 390
+                        });
+                    }
+                });
+
+                if (radarTimestamps.length > 0) {
+                    currentRadarFrame = radarTimestamps.length - 1;
+                    showRadarFrame(currentRadarFrame);
+                }
+            } catch (e) {
+                console.error("Radar Sync Failed:", e);
+                document.getElementById('radar-time').innerText = "Radar Offline";
+            }
+        }
+
+        function showRadarFrame(index) {
+            radarTimestamps.forEach(ts => {
+                if (radarLayers['precip_' + ts.time] && map.hasLayer(radarLayers['precip_' + ts.time])) map.removeLayer(radarLayers['precip_' + ts.time]);
+                if (radarLayers['sat_' + ts.time] && map.hasLayer(radarLayers['sat_' + ts.time])) map.removeLayer(radarLayers['sat_' + ts.time]);
+            });
+
+            const ts = radarTimestamps[index];
+            if (radarLayers['sat_' + ts.time]) radarLayers['sat_' + ts.time].addTo(map);
+            if (radarLayers['precip_' + ts.time]) radarLayers['precip_' + ts.time].addTo(map);
+
+            const date = new Date(ts.time * 1000);
+            document.getElementById('radar-time').innerText = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function toggleRadar() {
+            if (isRadarPlaying) {
+                clearInterval(radarAnimation);
+                document.getElementById('radar-play').innerText = "▶ PLAY RADAR";
+                isRadarPlaying = false;
+            } else {
+                document.getElementById('radar-play').innerText = "⏸ PAUSE RADAR";
+                isRadarPlaying = true;
+                radarAnimation = setInterval(() => {
+                    currentRadarFrame++;
+                    if (currentRadarFrame >= radarTimestamps.length) currentRadarFrame = 0;
+                    showRadarFrame(currentRadarFrame);
+                }, 600);
+            }
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── UI HELPERS ─────────────────────────────────────────────────── */
+        function resetPhivolcs() { document.getElementById('phivolcs-frame').src = 'https://earthquake.phivolcs.dost.gov.ph/'; }
+
+        function setTab(t, element) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.scroll-area').forEach(a => a.classList.remove('active'));
+            document.getElementById(t + '-area').classList.add('active');
+            if (element) {
+                element.classList.add('active');
+            }
+        }
+
+        function setMonitorStatus(isLive) {
+            const badge = document.querySelector('.live-badge');
+            const syncLabel = document.getElementById('sync-status');
+            if (isLive) {
+                badge.innerHTML = `<div class="pulse-dot"></div> LIVE MONITOR`;
+                badge.style.color = 'var(--danger)'; badge.style.background = 'rgba(255, 59, 59, 0.08)'; badge.style.borderColor = 'rgba(255, 59, 59, 0.25)';
+                syncLabel.innerText = "ACTIVE SYNC"; syncLabel.style.color = "var(--warning)";
+            } else {
+                badge.innerHTML = `⚠️ SYNC ERROR`;
+                badge.style.color = 'var(--warning)'; badge.style.background = 'rgba(255, 193, 7, 0.1)'; badge.style.borderColor = 'rgba(255, 193, 7, 0.3)';
+                syncLabel.innerText = "CONNECTION LOSS"; syncLabel.style.color = "var(--danger)";
+            }
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── WEATHER CODE → DISPLAY ─────────────────────────────────────── */
+        function getWeatherDisplay(code) {
+            if (code === 0) return { t: 'Clear Sky', i: '☀️' };
+            if (code <= 2) return { t: 'Partly Cloudy', i: '⛅' };
+            if (code === 3) return { t: 'Overcast', i: '☁️' };
+            if (code <= 48) return { t: 'Foggy', i: '🌫️' };
+            if (code <= 57) return { t: 'Drizzle', i: '🌦️' };
+            if (code <= 67) return { t: 'Rain', i: '🌧️' };
+            if (code <= 77) return { t: 'Snow', i: '❄️' };
+            if (code <= 82) return { t: 'Rain Showers', i: '🌦️' };
+            if (code >= 95) return { t: 'Thunderstorm', i: '⛈️' };
+            return { t: 'Overcast', i: '🌥️' };
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── DISTANCE & MATH ─────────────────────────────────────────────── */
+        function calcDist(lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - SAGBAYAN[0]) * Math.PI / 180;
+            const dLon = (lon2 - SAGBAYAN[1]) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) ** 2 + Math.cos(SAGBAYAN[0] * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+            return +(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1);
+        }
+
+        function calculateMMI(mag, distKm, depthKm) {
+            const hypoDist = Math.sqrt(Math.pow(distKm, 2) + Math.pow(depthKm || 10, 2));
+            if (hypoDist === 0) return { level: "X+", color: "#ff3b3b" };
+
+            let mmi = (1.5 * mag) - (1.5 * Math.log10(hypoDist)) - (0.001 * hypoDist) + 1;
+            mmi += 0.5; // "Stiff Soil" assumption
+            mmi = Math.max(1, Math.min(10, Math.round(mmi)));
+            const roman = ["I (Not Felt)", "II (Weak)", "III (Slight)", "IV (Light)", "V (Moderate)", "VI (Strong)", "VII (Very Strong)", "VIII (Severe)", "IX (Violent)", "X+ (Extreme)"];
+
+            let color = "#00e676";
+            if (mmi >= 4) color = "#ffc107";
+            if (mmi >= 6) color = "#ff3b3b";
+            return { level: roman[mmi - 1], color: color };
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── SIMULATION ENGINE ───────────────────────────────────────────── */
+        function runSimulation(lat, lng) {
+            if (simInterval) clearInterval(simInterval);
+            if (pRing) map.removeLayer(pRing);
+            if (sRing) map.removeLayer(sRing);
+
+            const visLon = wrapLng(lng); // Apply dynamic wrap
+            document.getElementById('sim-key').style.display = 'block';
+            map.flyTo([lat, visLon], 7, { duration: 1.2 });
+
+            setTimeout(() => {
+                pRing = L.circle([lat, visLon], { radius: 10, color: '#00e5ff', weight: 2, fill: false, dashArray: '5, 10' }).addTo(map);
+                sRing = L.circle([lat, visLon], { radius: 10, color: '#ffc107', weight: 3, fill: false }).addTo(map);
+
+                let timeElapsed = 0;
+                simInterval = setInterval(() => {
+                    timeElapsed += 2.5;
+                    pRing.setRadius(timeElapsed * 6000);
+                    sRing.setRadius(timeElapsed * 3500);
+
+                    if (timeElapsed > 150) {
+                        clearInterval(simInterval);
+                        setTimeout(() => {
+                            if (pRing) map.removeLayer(pRing);
+                            if (sRing) map.removeLayer(sRing);
+                            document.getElementById('sim-key').style.display = 'none';
+                        }, 2000);
+                    }
+                }, 50);
+            }, 1300);
+        }
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── FETCH LOGIC ─────────────────────────────────────────────────── */
+        async function fetchStorms() {
+            try {
+                const res = await fetch('https://www.gdacs.org/gdacsapi/api/events/geteventlist/map.geojson?eventtypes=TC');
+                const data = await res.json();
+                stormLayer.clearLayers();
+                const legend = document.getElementById('storm-list');
+                const legendBox = document.getElementById('storm-legend');
+
+                if (!data.features || data.features.length === 0) {
+                    legendBox.style.display = 'none'; return;
+                }
+
+                legendBox.style.display = 'block';
+                legend.innerHTML = '';
+
+                data.features.forEach(storm => {
+                    const props = storm.properties;
+                    const lat = storm.geometry.coordinates[1];
+                    const lon = storm.geometry.coordinates[0];
+                    const visLon = wrapLng(lon); // Shift longitude for Pacific-centric map
+                    const name = props.eventname || 'Unnamed';
+                    const speed = props.severitydata?.severity ?? 'N/A';
+
+                    const icon = L.divIcon({
+                        className: 'storm-icon', html: `<span class="storm-spin" style="font-size:26px;">🌀</span>`, iconSize: [30, 30]
+                    });
+
+                    L.marker([lat, visLon], { icon }).addTo(stormLayer).bindPopup(`<b style="color:#00e5ff; font-size:1.1em;">🌀 ${name}</b><br>Wind: ${speed} km/h`);
+
+                    legend.innerHTML += `<div><b style="color:#00e5ff; font-size:1.1em;">${name}</b><div style="color:#a0b0cc;font-size:1em;">💨 ${speed} km/h</div></div>`;
+                });
+            } catch (e) { console.warn('Storm data error'); }
+        }
+
+        async function fetchWeather() {
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=9.9131&longitude=124.0931` +
+                `&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,surface_pressure` +
+                `&hourly=temperature_2m,precipitation_probability,weather_code` +
+                `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum` +
+                `&timezone=Asia%2FSingapore&forecast_days=3`;
+
+            const res = await fetch(url);
+            const w = await res.json();
+            if (!w?.current) return;
+
+            const cw = getWeatherDisplay(w.current.weather_code);
+            document.getElementById('condition-text').innerText = `${cw.i} ${cw.t}`;
+            document.getElementById('temp-now').innerText = Math.round(w.current.temperature_2m) + '°C';
+            document.getElementById('w-wind').innerText = w.current.wind_speed_10m + ' km/h';
+            document.getElementById('w-hum').innerText = w.current.relative_humidity_2m + '%';
+            document.getElementById('w-pres').innerText = w.current.surface_pressure + ' hPa';
+            document.getElementById('w-rain').innerText = (w.daily.precipitation_sum[0] || 0) + ' mm';
+
+            const hTrack = document.getElementById('hourly-track');
+            hTrack.innerHTML = '';
+            const nowHour = new Date().getHours();
+            for (let i = nowHour; i < Math.min(nowHour + 24, w.hourly.time.length); i++) {
+                const t = new Date(w.hourly.time[i]);
+                const label = t.toLocaleTimeString('en-US', { hour: 'numeric', hour12: true });
+                const hDisplay = getWeatherDisplay(w.hourly.weather_code[i]);
+                const rainPct = w.hourly.precipitation_probability[i] || 0;
+                const isNow = (i === nowHour);
+                const card = document.createElement('div');
+                card.className = 'h-item' + (isNow ? ' now' : '');
+                card.innerHTML = `<div class="h-time">${isNow ? 'Now' : label}</div><div class="h-icon">${hDisplay.i}</div>
+                                              <div class="h-temp">${Math.round(w.hourly.temperature_2m[i])}°</div><div class="h-rain">☔${rainPct}%</div>`;
+                hTrack.appendChild(card);
+            }
+
+            const fBody = document.getElementById('forecast-body');
+            fBody.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const dayLabel = i === 0 ? 'Today' : new Date(w.daily.time[i]).toLocaleDateString('en-US', { weekday: 'short' });
+                const fd = getWeatherDisplay(w.daily.weather_code[i]);
+                fBody.innerHTML += `<tr><td class="day-name">${dayLabel}</td><td class="day-cond">${fd.i} ${fd.t}</td>
+                                                <td class="day-temp">${Math.round(w.daily.temperature_2m_max[i])}° / ${Math.round(w.daily.temperature_2m_min[i])}°</td>
+                                                <td class="day-rain">☔${w.daily.precipitation_probability_max[i]}%</td></tr>`;
+            }
+        }
+
+        async function fetchQuakes() {
+            const res = await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson');
+            const qData = await res.json();
+            const feed = document.getElementById('quake-feed');
+            feed.innerHTML = '';
+            quakeLayer.clearLayers();
+
+            const sorted = qData.features
+                .sort((a, b) => b.properties.time - a.properties.time);
+
+            if (sorted.length === 0) { feed.innerHTML = `<div class="empty-state">✅ No significant earthquakes detected globally in the past 24 hours.</div>`; return; }
+
+            sorted.forEach(f => {
+                const qLat = f.geometry.coordinates[1];
+                const qLon = f.geometry.coordinates[0];
+                const visLon = wrapLng(qLon); // Shift longitude for Pacific-centric map
+
+                const mag = f.properties.mag;
+                const depth = f.geometry.coordinates[2] || 10;
+                const dist = calcDist(qLat, qLon);
+                const intensity = calculateMMI(mag, dist, depth);
+
+                let cls = 'q-low', dotColor = '#00e676';
+                if (dist < 300) { cls = 'q-mid'; dotColor = '#ffc107'; }
+                if (mag >= 6.0) { cls = 'q-high'; dotColor = '#ff3b3b'; }
+
+                const qTime = new Date(f.properties.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+                const isLocal = dist < 300; const isMajor = mag >= 6.0;
+
+                const card = document.createElement('div');
+                card.className = `quake-card ${cls}`;
+                card.innerHTML = `${isMajor ? '<div class="q-alert-badge">⚠ MAJOR</div>' : ''}
+                                              <div class="q-header"><div class="q-mag" style="color:${dotColor}">M ${mag.toFixed(1)} <span style="font-size: 0.75em; color:#888;">(Depth: ${depth.toFixed(1)}km)</span></div><div class="q-time">${qTime}</div></div>
+                                              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                                <div class="q-dist">📍 ${dist} km from Sagbayan${isLocal ? ' <span style="color:#ffc107;">⚠ LOCAL</span>' : ''}</div>
+                                                <div class="mmi-badge" style="background: ${intensity.color}22; color: ${intensity.color}; border: 1px solid ${intensity.color}55;">EST: INTENSITY ${intensity.level}</div>
+                                              </div>
+                                              <div class="q-place">${f.properties.place}</div>
+                                              <button class="sim-btn" onclick="event.stopPropagation(); runSimulation(${qLat}, ${qLon})">▶ SIMULATE WAVE IMPACT</button>`;
+                feed.appendChild(card);
+
+                const marker = L.circleMarker([qLat, visLon], { color: dotColor, fillColor: dotColor, radius: Math.max(mag * 4.5, 6), fillOpacity: 0.45, weight: 1.5 }).addTo(quakeLayer);
+                marker.bindPopup(`<b style="font-size:1.1em;">M ${mag.toFixed(1)}</b><br>${f.properties.place}<br><small style="color:#6a7a99; font-size:0.9em;">${qTime}</small><br><small style="font-size:0.9em;">${dist} km from Sagbayan</small>`);
+                card.onclick = () => { map.flyTo([qLat, visLon], 8, { duration: 1.2 }); marker.openPopup(); };
+            });
+        }
+
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── SAFE SYNC CONTROLLERS ──────────────────────────────────────── */
+        async function safeUpdateQuakes() { try { await fetchQuakes(); setMonitorStatus(true); } catch (e) { setMonitorStatus(false); } }
+        async function safeUpdateWeather() { try { await fetchWeather(); await fetchStorms(); setMonitorStatus(true); } catch (e) { setMonitorStatus(false); } }
+
+        /* Developed by: J.A.Pon. All rights reserved.
+        /* ── TIMERS & INTERVALS ─────────────────────────────────────────── */
+        window.onload = () => {
+            initRadar();
+            safeUpdateQuakes();
+            safeUpdateWeather();
+        };
+
+        setInterval(safeUpdateQuakes, 60000);
+        setInterval(safeUpdateWeather, 300000);
+
+        setInterval(() => {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }, 1000);
+    </script>
+</body>
+</html>
+        /* Developed by: J.A.Pon. All rights reserved.
